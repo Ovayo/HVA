@@ -1,0 +1,519 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile and active workspace pointer for an authenticated HVA user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "activeWorkspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "activeWorkspaceId", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Shared company workspace for House of Vuyo April multi-device synchronization.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["ZAR"]
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "authorizedUids": {
+          "type": "array",
+          "description": "Bounded list (1-10) of linked company user UIDs."
+        },
+        "authorizedEmails": {
+          "type": "array",
+          "description": "Bounded list (1-10) of linked company user emails."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "currency", "ownerUid", "ownerEmail", "authorizedUids", "authorizedEmails", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Verified member record inside a shared HVA workspace.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "staff", "accountant"]
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "ownerUid", "joinedAt"]
+    },
+    "WorkspaceInvite": {
+      "title": "WorkspaceInvite",
+      "description": "Pending or accepted invitation to link an additional company device.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "invitedEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["staff", "accountant"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted"]
+        },
+        "acceptedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "workspaceName", "invitedEmail", "ownerUid", "role", "status", "createdAt", "updatedAt"]
+    },
+    "ServiceCatalogItem": {
+      "title": "ServiceCatalogItem",
+      "description": "Quick-tap service preset with default pricing, material cost, and linked inventory usage.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "shortCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "defaultPrice": {
+          "type": "number"
+        },
+        "defaultMaterialCost": {
+          "type": "number"
+        },
+        "defaultStockItemId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "defaultStockQtyUsed": {
+          "type": "number"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorizedUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "shortCode", "defaultPrice", "defaultMaterialCost", "defaultStockQtyUsed", "ownerUid", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Weave repair and treatment stock item with unit cost and reorder alert threshold.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Lace & Closures", "Hair & Bundles", "Treatments", "Tools & Needles", "Packaging & Courier"]
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "reorderLevel": {
+          "type": "number"
+        },
+        "unitCost": {
+          "type": "number"
+        },
+        "sellingPrice": {
+          "type": "number"
+        },
+        "supplier": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorizedUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "category", "unit", "quantity", "reorderLevel", "unitCost", "sellingPrice", "supplier", "ownerUid", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "SaleOrder": {
+      "title": "SaleOrder",
+      "description": "Daily client job and sale record tracking quantity, service, price, payment, in/out status, courier fee, and material cost.",
+      "type": "object",
+      "properties": {
+        "clientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "monthKey": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}$",
+          "maxLength": 7
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "serviceSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "serviceTags": {
+          "type": "array"
+        },
+        "price": {
+          "type": "number"
+        },
+        "courierFee": {
+          "type": "number"
+        },
+        "materialCost": {
+          "type": "number"
+        },
+        "paid": {
+          "type": "boolean"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Cash", "EFT", "Card", "Yoco", "Pending"]
+        },
+        "checkedIn": {
+          "type": "boolean"
+        },
+        "checkedOut": {
+          "type": "boolean"
+        },
+        "workStatus": {
+          "type": "string",
+          "enum": ["to_be_done", "in_progress", "completed"]
+        },
+        "stockItemId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "stockQtyDeducted": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "recordedByEmail": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorizedUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["clientName", "date", "monthKey", "quantity", "serviceSummary", "serviceTags", "price", "courierFee", "materialCost", "paid", "paymentMethod", "checkedIn", "checkedOut", "workStatus", "stockItemId", "stockQtyDeducted", "notes", "recordedByEmail", "ownerUid", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "ExpenseEntry": {
+      "title": "ExpenseEntry",
+      "description": "Business operating or stock restock expense record.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "monthKey": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}$",
+          "maxLength": 7
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Stock Restock", "Courier & Transport", "Salon Rent & Utilities", "Tools & Equipment", "Marketing", "Other"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Cash", "EFT", "Card"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "linkedInventoryId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "restockQty": {
+          "type": "number"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorizedUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "date", "monthKey", "category", "amount", "paymentMethod", "notes", "linkedInventoryId", "restockQty", "ownerUid", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "CustomerProfile": {
+      "title": "CustomerProfile",
+      "description": "Studio client contact details, preferred communication channel, delivery info, and hair/lace care notes.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "preferredChannel": {
+          "type": "string",
+          "enum": ["WhatsApp", "Call", "Email", "Walk-in"]
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "hairNotes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorizedUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "phone", "email", "preferredChannel", "address", "hairNotes", "ownerUid", "authorizedUids", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and active workspace selection."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Shared company workspace document for House of Vuyo April."
+    },
+    "/workspaces/{workspaceId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Linked company device members inside the workspace."
+    },
+    "/workspaceInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/WorkspaceInvite" },
+      "description": "Invitations allowing linked company devices to join a workspace."
+    },
+    "/workspaces/{workspaceId}/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/ServiceCatalogItem" },
+      "description": "Quick-tap service presets with pricing and material cost defaults."
+    },
+    "/workspaces/{workspaceId}/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Weave repair and treatment stock inventory items."
+    },
+    "/workspaces/{workspaceId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/SaleOrder" },
+      "description": "Daily client sales, repairs, payments, in/out tracking, and courier fees."
+    },
+    "/workspaces/{workspaceId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseEntry" },
+      "description": "Studio operating and stock restock expenses."
+    },
+    "/workspaces/{workspaceId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/CustomerProfile" },
+      "description": "Customer contact cards and hair/unit care profiles."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "HVA Studio Ledger",
+  "description": "Mobile-first daily sales, closure ventilation & repair ledger, inventory stock control, profit margins, and monthly accountant reporting for House of Vuyo April.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

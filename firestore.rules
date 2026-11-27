@@ -1,0 +1,457 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection health probe document (read-only, non-sensitive)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isStringBetween(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNonNegNumber(val) {
+      return (val is int || val is float) && val >= 0 && val <= 100000000;
+    }
+
+    function isPositiveNumber(val) {
+      return (val is int || val is float) && val >= 1 && val <= 1000000;
+    }
+
+    function isValidAuthorizedUids(uids, expectedOwnerUid) {
+      return uids is list
+        && uids.size() >= 1
+        && uids.size() <= 10
+        && uids[0] is string
+        && isValidId(uids[0])
+        && expectedOwnerUid in uids;
+    }
+
+    function isValidStringList(arr, minLen, maxLen) {
+      return arr is list
+        && arr.size() >= minLen
+        && arr.size() <= maxLen
+        && arr[0] is string
+        && arr[0].size() >= 1
+        && arr[0].size() <= 60;
+    }
+
+    function hasWorkspaceAccess(workspaceId) {
+      return isVerified() && (
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid == request.auth.uid
+        || request.auth.uid in get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.authorizedUids
+        || exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid))
+      );
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isVerified() && (
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid == request.auth.uid
+      );
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'activeWorkspaceId', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'activeWorkspaceId', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isStringBetween(data.email, 3, 254)
+        && isStringBetween(data.displayName, 1, 100)
+        && isValidId(data.activeWorkspaceId)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll(['name', 'currency', 'ownerUid', 'ownerEmail', 'authorizedUids', 'authorizedEmails', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'currency', 'ownerUid', 'ownerEmail', 'authorizedUids', 'authorizedEmails', 'createdAt', 'updatedAt'])
+        && isStringBetween(data.name, 2, 100)
+        && data.currency == 'ZAR'
+        && isValidId(data.ownerUid)
+        && isStringBetween(data.ownerEmail, 3, 254)
+        && isValidAuthorizedUids(data.authorizedUids, data.ownerUid)
+        && isValidStringList(data.authorizedEmails, 1, 10)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWorkspaceMember(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'ownerUid', 'joinedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'ownerUid', 'joinedAt'])
+        && isValidId(data.uid)
+        && isStringBetween(data.email, 3, 254)
+        && isStringBetween(data.displayName, 1, 100)
+        && data.role in ['owner', 'staff', 'accountant']
+        && isValidId(data.ownerUid)
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidWorkspaceInvite(data) {
+      return data.keys().hasAll(['workspaceId', 'workspaceName', 'invitedEmail', 'ownerUid', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'workspaceName', 'invitedEmail', 'ownerUid', 'role', 'status', 'acceptedByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.workspaceId)
+        && isStringBetween(data.workspaceName, 2, 100)
+        && isStringBetween(data.invitedEmail, 3, 254)
+        && isValidId(data.ownerUid)
+        && data.role in ['staff', 'accountant']
+        && data.status in ['pending', 'accepted']
+        && (!('acceptedByUid' in data) || isValidId(data.acceptedByUid))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidServiceCatalogItem(data) {
+      return data.keys().hasAll(['name', 'shortCode', 'defaultPrice', 'defaultMaterialCost', 'defaultStockQtyUsed', 'ownerUid', 'authorizedUids', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'shortCode', 'defaultPrice', 'defaultMaterialCost', 'defaultStockItemId', 'defaultStockQtyUsed', 'ownerUid', 'authorizedUids', 'createdAt', 'updatedAt'])
+        && isStringBetween(data.name, 1, 80)
+        && isStringBetween(data.shortCode, 1, 24)
+        && isNonNegNumber(data.defaultPrice)
+        && isNonNegNumber(data.defaultMaterialCost)
+        && (!('defaultStockItemId' in data) || isStringBetween(data.defaultStockItemId, 0, 128))
+        && isNonNegNumber(data.defaultStockQtyUsed)
+        && isValidId(data.ownerUid)
+        && isValidAuthorizedUids(data.authorizedUids, data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidInventoryItem(data) {
+      return data.keys().hasAll(['name', 'category', 'unit', 'quantity', 'reorderLevel', 'unitCost', 'sellingPrice', 'supplier', 'ownerUid', 'authorizedUids', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'category', 'unit', 'quantity', 'reorderLevel', 'unitCost', 'sellingPrice', 'supplier', 'ownerUid', 'authorizedUids', 'createdAt', 'updatedAt'])
+        && isStringBetween(data.name, 1, 100)
+        && data.category in ['Lace & Closures', 'Hair & Bundles', 'Treatments', 'Tools & Needles', 'Packaging & Courier']
+        && isStringBetween(data.unit, 1, 24)
+        && isNonNegNumber(data.quantity)
+        && isNonNegNumber(data.reorderLevel)
+        && isNonNegNumber(data.unitCost)
+        && isNonNegNumber(data.sellingPrice)
+        && isStringBetween(data.supplier, 0, 80)
+        && isValidId(data.ownerUid)
+        && isValidAuthorizedUids(data.authorizedUids, data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSaleOrder(data) {
+      return data.keys().hasAll(['clientName', 'date', 'monthKey', 'quantity', 'serviceSummary', 'serviceTags', 'price', 'courierFee', 'materialCost', 'paid', 'paymentMethod', 'checkedIn', 'checkedOut', 'workStatus', 'stockItemId', 'stockQtyDeducted', 'notes', 'recordedByEmail', 'ownerUid', 'authorizedUids', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['clientName', 'date', 'monthKey', 'quantity', 'serviceSummary', 'serviceTags', 'price', 'courierFee', 'materialCost', 'paid', 'paymentMethod', 'checkedIn', 'checkedOut', 'workStatus', 'stockItemId', 'stockQtyDeducted', 'notes', 'recordedByEmail', 'ownerUid', 'authorizedUids', 'createdAt', 'updatedAt'])
+        && isStringBetween(data.clientName, 1, 100)
+        && isStringBetween(data.date, 10, 10)
+        && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isStringBetween(data.monthKey, 7, 7)
+        && data.monthKey.matches('^\\d{4}-\\d{2}$')
+        && isPositiveNumber(data.quantity)
+        && isStringBetween(data.serviceSummary, 1, 160)
+        && isValidStringList(data.serviceTags, 1, 8)
+        && isNonNegNumber(data.price)
+        && isNonNegNumber(data.courierFee)
+        && isNonNegNumber(data.materialCost)
+        && data.paid is bool
+        && data.paymentMethod in ['Cash', 'EFT', 'Card', 'Yoco', 'Pending']
+        && data.checkedIn is bool
+        && data.checkedOut is bool
+        && data.workStatus in ['to_be_done', 'in_progress', 'completed']
+        && isStringBetween(data.stockItemId, 0, 128)
+        && isNonNegNumber(data.stockQtyDeducted)
+        && isStringBetween(data.notes, 0, 300)
+        && isStringBetween(data.recordedByEmail, 0, 254)
+        && isValidId(data.ownerUid)
+        && isValidAuthorizedUids(data.authorizedUids, data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidExpenseEntry(data) {
+      return data.keys().hasAll(['title', 'date', 'monthKey', 'category', 'amount', 'paymentMethod', 'notes', 'linkedInventoryId', 'restockQty', 'ownerUid', 'authorizedUids', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'date', 'monthKey', 'category', 'amount', 'paymentMethod', 'notes', 'linkedInventoryId', 'restockQty', 'ownerUid', 'authorizedUids', 'createdAt', 'updatedAt'])
+        && isStringBetween(data.title, 1, 120)
+        && isStringBetween(data.date, 10, 10)
+        && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isStringBetween(data.monthKey, 7, 7)
+        && data.monthKey.matches('^\\d{4}-\\d{2}$')
+        && data.category in ['Stock Restock', 'Courier & Transport', 'Salon Rent & Utilities', 'Tools & Equipment', 'Marketing', 'Other']
+        && isNonNegNumber(data.amount)
+        && data.paymentMethod in ['Cash', 'EFT', 'Card']
+        && isStringBetween(data.notes, 0, 300)
+        && isStringBetween(data.linkedInventoryId, 0, 128)
+        && isNonNegNumber(data.restockQty)
+        && isValidId(data.ownerUid)
+        && isValidAuthorizedUids(data.authorizedUids, data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidCustomerProfile(data) {
+      return data.keys().hasAll(['name', 'phone', 'email', 'preferredChannel', 'address', 'hairNotes', 'ownerUid', 'authorizedUids', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'phone', 'email', 'preferredChannel', 'address', 'hairNotes', 'ownerUid', 'authorizedUids', 'createdAt', 'updatedAt'])
+        && isStringBetween(data.name, 1, 100)
+        && isStringBetween(data.phone, 0, 32)
+        && isStringBetween(data.email, 0, 254)
+        && data.preferredChannel in ['WhatsApp', 'Call', 'Email', 'Walk-in']
+        && isStringBetween(data.address, 0, 200)
+        && isStringBetween(data.hairNotes, 0, 300)
+        && isValidId(data.ownerUid)
+        && isValidAuthorizedUids(data.authorizedUids, data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    // 1. Private User Profiles (PII Isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerified() && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isValidId(userId) && isVerified() && request.auth.uid == userId
+        && isValidUserProfile(incoming());
+      allow update: if isValidId(userId) && isVerified() && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'activeWorkspaceId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. Workspaces (Shared Studio Container)
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isVerified() && (
+        existing().ownerUid == request.auth.uid || request.auth.uid in existing().authorizedUids
+      );
+      allow list: if isVerified() && (
+        existing().ownerUid == request.auth.uid || request.auth.uid in existing().authorizedUids
+      );
+      allow create: if isValidId(workspaceId) && isVerified()
+        && isValidWorkspace(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(workspaceId) && isVerified()
+        && isValidWorkspace(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action: Owner updates workspace name or linked devices
+          (existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'authorizedUids', 'authorizedEmails', 'updatedAt']))
+          ||
+          // Action: Invited verified user appends only own UID to authorizedUids
+          (request.auth.token.email in existing().authorizedEmails
+            && request.auth.uid in incoming().authorizedUids
+            && incoming().authorizedUids.hasAll(existing().authorizedUids)
+            && incoming().authorizedUids.size() <= existing().authorizedUids.size() + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['authorizedUids', 'updatedAt']))
+        );
+      allow delete: if false;
+
+      // 2a. Workspace Members Subcollection
+      match /members/{memberUid} {
+        allow get: if isValidId(workspaceId) && isValidId(memberUid) && isVerified() && (
+          request.auth.uid == memberUid || isWorkspaceOwner(workspaceId)
+        );
+        allow list: if isVerified() && (
+          existing().ownerUid == request.auth.uid || existing().uid == request.auth.uid
+        );
+        allow create: if isValidId(workspaceId) && isValidId(memberUid) && isVerified()
+          && isValidWorkspaceMember(incoming())
+          && incoming().joinedAt == request.time
+          && incoming().ownerUid == get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid
+          && (
+            (isWorkspaceOwner(workspaceId) && incoming().uid == memberUid)
+            ||
+            (request.auth.uid == memberUid
+              && incoming().uid == request.auth.uid
+              && incoming().role != 'owner'
+              && request.auth.token.email in get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.authorizedEmails)
+          );
+        allow update: if isValidId(workspaceId) && isValidId(memberUid) && isWorkspaceOwner(workspaceId)
+          && isValidWorkspaceMember(incoming())
+          && incoming().uid == existing().uid
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName']);
+        allow delete: if isValidId(workspaceId) && isValidId(memberUid) && isWorkspaceOwner(workspaceId)
+          && memberUid != request.auth.uid;
+      }
+
+      // 2b. Service Catalog Presets
+      match /services/{serviceId} {
+        allow get: if isValidId(workspaceId) && isValidId(serviceId) && isVerified() && (
+          existing().ownerUid == request.auth.uid || request.auth.uid in existing().authorizedUids
+        );
+        allow list: if isVerified() && (
+          existing().ownerUid == request.auth.uid || request.auth.uid in existing().authorizedUids
+        );
+        allow create: if isValidId(workspaceId) && isValidId(serviceId) && isVerified()
+          && isValidServiceCatalogItem(incoming())
+          && incoming().createdAt == request.time
+          && hasWorkspaceAccess(workspaceId)
+          && incoming().ownerUid == get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid;
+        allow update: if isValidId(workspaceId) && isValidId(serviceId) && isVerified()
+          && isValidServiceCatalogItem(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && hasWorkspaceAccess(workspaceId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'shortCode', 'defaultPrice', 'defaultMaterialCost', 'defaultStockItemId', 'defaultStockQtyUsed', 'authorizedUids', 'updatedAt'])
+          );
+        allow delete: if isValidId(workspaceId) && isValidId(serviceId) && isWorkspaceOwner(workspaceId);
+      }
+
+      // 2c. Inventory Items
+      match /inventory/{itemId} {
+        allow get: if isValidId(workspaceId) && isValidId(itemId) && isVerified() && (
+          existing().ownerUid == request.auth.uid || request.auth.uid in existing().authorizedUids
+        );
+        allow list: if isVerified() && (
+          existing().ownerUid == request.auth.uid || request.auth.uid in existing().authorizedUids
+        );
+        allow create: if isValidId(workspaceId) && isValidId(itemId) && isVerified()
+          && isValidInventoryItem(incoming())
+          && incoming().createdAt == request.time
+          && hasWorkspaceAccess(workspaceId)
+          && incoming().ownerUid == get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid;
+        allow update: if isValidId(workspaceId) && isValidId(itemId) && isVerified()
+          && isValidInventoryItem(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && hasWorkspaceAccess(workspaceId)
+          && (
+            // Action: Quick stock level adjustment (e.g. during sale or restock)
+            incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt'])
+            ||
+            // Action: Full item metadata or cost edit
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'unit', 'quantity', 'reorderLevel', 'unitCost', 'sellingPrice', 'supplier', 'authorizedUids', 'updatedAt'])
+          );
+        allow delete: if isValidId(workspaceId) && isValidId(itemId) && isWorkspaceOwner(workspaceId);
+      }
+
+      // 2d. Daily Sales & Repairs Ledger
+      match /sales/{saleId} {
+        allow get: if isValidId(workspaceId) && isValidId(saleId) && isVerified() && (
+          existing().ownerUid == request.auth.uid || request.auth.uid in existing().authorizedUids
+        );
+        allow list: if isVerified() && (
+          existing().ownerUid == request.auth.uid || request.auth.uid in existing().authorizedUids
+        );
+        allow create: if isValidId(workspaceId) && isValidId(saleId) && isVerified()
+          && isValidSaleOrder(incoming())
+          && incoming().createdAt == request.time
+          && hasWorkspaceAccess(workspaceId)
+          && incoming().ownerUid == get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid;
+        allow update: if isValidId(workspaceId) && isValidId(saleId) && isVerified()
+          && isValidSaleOrder(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && hasWorkspaceAccess(workspaceId)
+          && (
+            // Action: 1-Tap status / payment / in-out toggle
+            incoming().diff(existing()).affectedKeys().hasOnly(['paid', 'paymentMethod', 'checkedIn', 'checkedOut', 'workStatus', 'updatedAt'])
+            ||
+            // Action: Full order edit or device sync update
+            incoming().diff(existing()).affectedKeys().hasOnly(['clientName', 'date', 'monthKey', 'quantity', 'serviceSummary', 'serviceTags', 'price', 'courierFee', 'materialCost', 'paid', 'paymentMethod', 'checkedIn', 'checkedOut', 'workStatus', 'stockItemId', 'stockQtyDeducted', 'notes', 'authorizedUids', 'updatedAt'])
+          );
+        allow delete: if isValidId(workspaceId) && isValidId(saleId) && hasWorkspaceAccess(workspaceId);
+      }
+
+      // 2e. Studio Expenses
+      match /expenses/{expenseId} {
+        allow get: if isValidId(workspaceId) && isValidId(expenseId) && isVerified() && (
+          existing().ownerUid == request.auth.uid || request.auth.uid in existing().authorizedUids
+        );
+        allow list: if isVerified() && (
+          existing().ownerUid == request.auth.uid || request.auth.uid in existing().authorizedUids
+        );
+        allow create: if isValidId(workspaceId) && isValidId(expenseId) && isVerified()
+          && isValidExpenseEntry(incoming())
+          && incoming().createdAt == request.time
+          && hasWorkspaceAccess(workspaceId)
+          && incoming().ownerUid == get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid;
+        allow update: if isValidId(workspaceId) && isValidId(expenseId) && isVerified()
+          && isValidExpenseEntry(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && hasWorkspaceAccess(workspaceId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'date', 'monthKey', 'category', 'amount', 'paymentMethod', 'notes', 'linkedInventoryId', 'restockQty', 'authorizedUids', 'updatedAt']);
+        allow delete: if isValidId(workspaceId) && isValidId(expenseId) && hasWorkspaceAccess(workspaceId);
+      }
+
+      // 2f. Studio Customers Directory
+      match /customers/{customerId} {
+        allow get: if isValidId(workspaceId) && isValidId(customerId) && isVerified() && (
+          existing().ownerUid == request.auth.uid || request.auth.uid in existing().authorizedUids
+        );
+        allow list: if isVerified() && (
+          existing().ownerUid == request.auth.uid || request.auth.uid in existing().authorizedUids
+        );
+        allow create: if isValidId(workspaceId) && isValidId(customerId) && isVerified()
+          && isValidCustomerProfile(incoming())
+          && incoming().createdAt == request.time
+          && hasWorkspaceAccess(workspaceId)
+          && incoming().ownerUid == get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid;
+        allow update: if isValidId(workspaceId) && isValidId(customerId) && isVerified()
+          && isValidCustomerProfile(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && hasWorkspaceAccess(workspaceId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'preferredChannel', 'address', 'hairNotes', 'authorizedUids', 'updatedAt']);
+        allow delete: if isValidId(workspaceId) && isValidId(customerId) && hasWorkspaceAccess(workspaceId);
+      }
+    }
+
+    // 3. Workspace Invitations (Linked Device Onboarding)
+    match /workspaceInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && isVerified() && (
+        existing().ownerUid == request.auth.uid || existing().invitedEmail == request.auth.token.email
+      );
+      allow list: if isVerified() && (
+        existing().ownerUid == request.auth.uid || existing().invitedEmail == request.auth.token.email
+      );
+      allow create: if isValidId(inviteId) && isVerified()
+        && isValidWorkspaceInvite(incoming())
+        && incoming().createdAt == request.time
+        && incoming().status == 'pending'
+        && incoming().ownerUid == request.auth.uid
+        && isWorkspaceOwner(incoming().workspaceId);
+      allow update: if isValidId(inviteId) && isVerified()
+        && isValidWorkspaceInvite(incoming())
+        && existing().status != 'accepted'
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().invitedEmail == existing().invitedEmail
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action: Invited user accepts invitation
+          (existing().invitedEmail == request.auth.token.email
+            && incoming().status == 'accepted'
+            && incoming().acceptedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedByUid', 'updatedAt']))
+        );
+      allow delete: if isValidId(inviteId) && isVerified() && existing().ownerUid == request.auth.uid;
+    }
+  }
+}
